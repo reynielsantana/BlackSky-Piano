@@ -33,7 +33,7 @@ jobs:
 
   macos:
     name: Mac (VST3 + AU + standalone, sin firma)
-    runs-on: macos-14
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Configurar CMake (universal Intel + Apple Silicon)
