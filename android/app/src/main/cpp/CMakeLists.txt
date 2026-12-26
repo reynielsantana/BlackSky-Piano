@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(blacksky)
+add_library(blacksky SHARED blacksky_jni.cpp)
+target_compile_features(blacksky PRIVATE cxx_std_17)
+target_compile_options(blacksky PRIVATE -O3 -ffast-math)
+target_link_libraries(blacksky aaudio log z android)
