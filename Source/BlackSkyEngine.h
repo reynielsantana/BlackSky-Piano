@@ -1,4 +1,7 @@
 #pragma once
+#ifndef _USE_MATH_DEFINES
+#define _USE_MATH_DEFINES
+#endif
 // BlackSky Piano - motor de sintesis modelada + reproductor de samples.
 // C++ puro (sin JUCE) para poder probarlo en consola y compartirlo
 // entre BlackSky Piano (VST3/standalone) y BlackSky Sample.
@@ -8,6 +11,10 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 
 namespace blacksky {
 
