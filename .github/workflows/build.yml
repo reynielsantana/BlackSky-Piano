@@ -1,0 +1,73 @@
+name: Compilar BlackSky Piano y BlackSky Sample
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows:
+    name: Windows (VST3 + standalone)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+      - name: Pruebas
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Empaquetar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item -Recurse "build/BlackSkyPiano_artefacts/Release/VST3/BlackSky Piano.vst3" dist/
+          Copy-Item "build/BlackSkyPiano_artefacts/Release/Standalone/BlackSky Piano.exe" dist/
+          Copy-Item "build/BlackSkySample_artefacts/Release/BlackSky Sample.exe" dist/
+          Copy-Item examples dist/examples -Recurse -ErrorAction SilentlyContinue
+          Copy-Item README.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlackSky-Windows
+          path: dist
+
+  macos:
+    name: Mac (VST3 + AU + standalone, sin firma)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configurar CMake (universal Intel + Apple Silicon)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+      - name: Pruebas
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Empaquetar .dmg sin firma
+        run: |
+          mkdir -p dist/dmg
+          cp -R "build/BlackSkyPiano_artefacts/Release/VST3/BlackSky Piano.vst3" dist/dmg/
+          cp -R "build/BlackSkyPiano_artefacts/Release/AU/BlackSky Piano.component" dist/dmg/ || true
+          cp -R "build/BlackSkyPiano_artefacts/Release/Standalone/BlackSky Piano.app" dist/dmg/
+          cp -R "build/BlackSkySample_artefacts/Release/BlackSky Sample.app" dist/dmg/
+          cp -R examples dist/dmg/examples || true
+          cp README.md dist/dmg/
+          hdiutil create -volname "BlackSky" -srcfolder dist/dmg -ov -format UDZO dist/BlackSky-Mac.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BlackSky-Mac
+          path: dist/BlackSky-Mac.dmg
+
+  linux:
+    name: Linux (verificacion)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfreetype6-dev libfontconfig1-dev \
+            libx11-dev libxext-dev libxinerama-dev libxrandr-dev libxcursor-dev \
+            libxcomposite-dev libxrender-dev
+      - run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure
