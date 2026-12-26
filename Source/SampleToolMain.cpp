@@ -29,15 +29,15 @@ public:
         for (auto* e : {&nameEdit, &authorEdit, &descEdit}) addAndMakeVisible(e);
         nameEdit.setText("Mi Piano"); nameEdit.setTextToShowWhenEmpty("Nombre del instrumento", juce::Colours::grey);
         authorEdit.setTextToShowWhenEmpty("Autor", juce::Colours::grey);
-        descEdit.setTextToShowWhenEmpty("Descripcion / notas de grabacion", juce::Colours::grey);
+        descEdit.setTextToShowWhenEmpty(u8"Descripción / notas de grabación", juce::Colours::grey);
         addAndMakeVisible(status); status.setColour(juce::Label::textColourId, juce::Colour(0xff8b98ad));
-        status.setText("Arrastra archivos aqui o importa una carpeta. Nombres tipo Piano_C4.wav, F#3, Db5 o midi60 se detectan solos.",
+        status.setText(u8"Arrastra archivos aquí o importa una carpeta. Nombres tipo Piano_C4.wav, F#3, Db5 o midi60 se detectan solos.",
                        juce::dontSendNotification);
         struct F { juce::Slider* s; const char* label; double lo, hi, step; };
-        for (auto f : {F{&rootNote, "Nota raiz", 0, 127, 1}, F{&keyLow, "Tecla desde", 0, 127, 1},
+        for (auto f : {F{&rootNote, "Nota raíz", 0, 127, 1}, F{&keyLow, "Tecla desde", 0, 127, 1},
                        F{&keyHigh, "Tecla hasta", 0, 127, 1}, F{&velLow, "Vel. desde", 1, 127, 1},
                        F{&velHigh, "Vel. hasta", 1, 127, 1}, F{&roundRobin, "Round robin", 0, 15, 1},
-                       F{&fineTune, "Afinacion (cent)", -100, 100, 1}, F{&volume, "Volumen dB", -24, 12, 0.5},
+                       F{&fineTune, "Afinación (cent)", -100, 100, 1}, F{&volume, "Volumen dB", -24, 12, 0.5},
                        F{&pan, "Pan", -1, 1, 0.05}, F{&attack, "Ataque s", 0, 2, 0.01},
                        F{&release, "Release s", 0.01, 4, 0.05}, F{&fadeIn, "Fade in s", 0, 1, 0.01},
                        F{&fadeOut, "Fade out s", 0, 2, 0.05}}) {
@@ -46,7 +46,7 @@ public:
             f.s->setRange(f.lo, f.hi, f.step);
             f.s->onValueChange = [this] { pushSelected(); };
             addAndMakeVisible(f.s);
-            labels.emplace_back(std::make_unique<juce::Label>("", f.label));
+            labels.emplace_back(std::make_unique<juce::Label>("", juce::String::fromUTF8(f.label)));
             labels.back()->setColour(juce::Label::textColourId, juce::Colour(0xff8b98ad));
             addAndMakeVisible(labels.back().get());
         }
@@ -93,6 +93,8 @@ public:
         for (auto* b : {&importFilesBtn, &importFolderBtn, &autoMapBtn, &validateBtn, &exportBtn})
             b->setBounds(buttons.removeFromLeft(210).reduced(3));
         auto kb = r.removeFromBottom(110);
+        keyboard.setKeyWidth((float)(kb.getWidth() - 4) / 52.0f);
+        keyboard.setLowestVisibleKey(21);
         keyboard.setBounds(kb.reduced(2));
         status.setBounds(r.removeFromBottom(44).reduced(4));
         auto left = r.removeFromLeft(560);
@@ -107,7 +109,7 @@ public:
                                    &fineTune, &volume, &pan, &attack, &release, &fadeIn, &fadeOut};
         for (int i = 0; i < 13; ++i) {
             auto row = r.removeFromTop(30);
-            labels[(size_t)i]->setBounds(row.removeFromLeft(130));
+            labels[(size_t)i]->setBounds(row.removeFromLeft(150));
             sliders[i]->setBounds(row);
         }
         loopToggle.setBounds(r.removeFromTop(30));
@@ -177,7 +179,7 @@ private:
     void autoMap() {
         if (inst.zones.empty()) return;
         int step = stepCombo.getSelectedId();
-        // ordena por nota raiz y reparte rangos entre notas vecinas (misma capa vel/RR aparte)
+        // ordena por nota raíz y reparte rangos entre notas vecinas (misma capa vel/RR aparte)
         std::sort(inst.zones.begin(), inst.zones.end(), [](const SampleZone& a, const SampleZone& b) {
             if (a.velLow != b.velLow) return a.velLow < b.velLow;
             if (a.roundRobin != b.roundRobin) return a.roundRobin < b.roundRobin;
@@ -222,7 +224,7 @@ private:
         if (showDialog)
             juce::AlertWindow::showMessageBoxAsync(
                 problems.isEmpty() ? juce::AlertWindow::InfoIcon : juce::AlertWindow::WarningIcon,
-                "BlackSky Sample - validacion", msg);
+                u8"BlackSky Sample - validación", msg);
         return msg;
     }
     void normalizeSelected() {
@@ -262,7 +264,7 @@ private:
         refreshPreview();
     }
     void applyFades(SampleZone& z) {
-        // fades se aplican al exportar sobre copia; aqui solo guardamos valores en attack/release
+        // fades se aplican al exportar sobre copia; aquí solo guardamos valores en attack/release
         (void)z;
     }
     void pullSelected(int row) {

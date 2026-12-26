@@ -1,9 +1,19 @@
-# BlackSky Piano + BlackSky Sample
+# BlackSky Piano OS 0.3.0 + BlackSky Sample
 
-**BlackSky Piano** es un instrumento tipo MainStage para tocar en vivo:
-plugin **VST3** (y AU en Mac) + versión **standalone**, con piano modelado
-(sin samples de terceros), capas, splits, setlist de canciones/patches,
-efectos y MIDI. **BlackSky Sample** es la herramienta compañera para crear
+**BlackSky Piano** es un **sistema operativo de piano** para tocar en vivo:
+el `.exe` standalone arranca como estación a **pantalla completa**, con
+pantalla de arranque, escritorio propio y un **panel workstation táctil**
+de identidad BlackSky: patch gigante con número y categoría, fila de
+**categorías** (Piano, Piano eléctrico, Órgano, Cuerdas, Pad, Bajo,
+Sample, Favoritos) con banco de sonidos de un toque, gráfico de
+**capas/splits** con volumen y mute/solo táctiles, **perillas grandes**
+(Volumen, Brillo, Reverb, Chorus, Delay), botones Grabar/Metrónomo y
+**barra inferior de modos** (Interpretar, Capas, Setlist, Biblioteca,
+Sample, Grabadora, Metrónomo, Ajustes). Pensado para pantalla touch de
+7" (1024×600, Raspberry Pi) y para pantalla completa en Windows.
+Salir de pantalla completa: **Esc** o el botón ⛶; volver al escritorio:
+**⌂ Inicio** o tecla Inicio. El plugin **VST3** (y AU en Mac) sigue
+existiendo y abre directo en la vista Interpretar. **BlackSky Sample** es la herramienta compañera para crear
 tus propios instrumentos muestreados en formato **`.bspiano`** e importarlos
 a BlackSky Piano.
 
@@ -27,9 +37,15 @@ a BlackSky Piano.
 - **Parámetros automatizables** en el DAW: Master, Reverb, Chorus, Delay,
   Brillo, Transposición global, Afinación fina. El setlist completo se
   guarda en el estado del proyecto del DAW.
-- Interfaz oscura de escenario: patch grande, setlist a la izquierda,
-  capas al centro, teclado clicable abajo, medidor de nivel, indicadores
-  MIDI/pedal y botón de pantalla completa (standalone).
+- **Grabadora**: graba la salida completa, escúchala y expórtala a WAV 24-bit.
+- **Metrónomo**: BPM 30–240, compás 2–8/4, acento en el 1, tap tempo y
+  luces de pulso; el clic se mezcla a la salida (también queda en la grabación).
+- **Biblioteca**: tus `.bspiano` en `Documentos/BlackSky Piano/Instruments`;
+  importar, asignar a una capa y cargar el instrumento de ejemplo.
+- **Ajustes**: audio/MIDI del standalone, curva de velocidad, transposición
+  global y afinación fina.
+- Interfaz oscura de escenario, tipografía grande, teclado completo de
+  88 teclas que llena el ancho, medidor e indicadores MIDI/pedal/REC.
 
 ## Flujo completo con BlackSky Sample
 
@@ -44,7 +60,7 @@ a BlackSky Piano.
    volumen/pan, ataque/release, loop, normalizar, recortar silencio.
 5. **Valida** huecos y solapes, escucha el mapeo con el teclado en pantalla.
 6. **Exporta** tu instrumento `.bspiano`.
-7. En **BlackSky Piano**, pulsa **Importar .bspiano**: la capa Sample lo toca
+7. En **BlackSky Piano**, app **Biblioteca → Importar .bspiano**: la capa Sample lo toca
    con crossfade de velocidad y round robin; la ruta queda guardada en el
    patch/setlist. Si mueves el archivo, verás un aviso claro (no se cierra).
 
@@ -91,5 +107,8 @@ repo y correrlo manualmente o con una etiqueta `v*`.
   pueden pedir permitir el plugin en Ajustes → Privacidad y seguridad.
 - Sin editor gráfico de forma de onda en BlackSky Sample (recorte por silencio,
   normalizar y fades sí; loop central automático).
-- Verificado compilando en Linux; Windows/Mac se compilan con el workflow
-  incluido y falta la prueba real con tu controlador MIDI y tu DAW.
+- La 0.1.0 se compiló y publicó para Windows/Mac; la 0.3.0 (workstation
+  táctil) está verificada en Linux y falta compilarla/publicarla para
+  Windows/Mac y tu prueba real con tu controlador MIDI y tu DAW.
+- Favoritos (★) se guardan en un archivo local del usuario; un sonido del
+  banco de categorías se carga añadiéndolo al setlist si no estaba.

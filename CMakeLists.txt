@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(BlackSky VERSION 1.0.0 LANGUAGES C CXX)
+project(BlackSky VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,7 +46,6 @@ target_link_libraries(BlackSkyPiano PRIVATE
   juce::juce_audio_utils
   juce::juce_audio_processors
   juce::juce_recommended_config_flags
-  juce::juce_recommended_lto_flags
   juce::juce_recommended_warning_flags)
 
 # ---------- BlackSky Sample: herramienta standalone ----------

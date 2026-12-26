@@ -46,6 +46,23 @@ public:
     bool midiActivity() { return midiFlag.exchange(false); }
     juce::String setlistToJson() const;
     bool setlistFromJson(const juce::String& json, juce::String& error);
+    // --- BlackSky OS: metronomo, grabadora, curva de velocidad ---
+    void setMetronome(bool on, double bpm, int beats, bool accent);
+    bool metronomeOn() const { return metroOn.load(); }
+    double metronomeBpm() const { return metroBpm.load(); }
+    int metronomeBeats() const { return metroBeats.load(); }
+    bool metronomeAccent() const { return metroAccent.load(); }
+    int currentBeat() const { return beatIndex.load(); }
+    void startRecording();
+    void stopRecording();
+    bool isRecording() const { return recording.load(); }
+    double recordedSeconds() const;
+    bool hasRecording() const { return recordedSamples.load() > 0; }
+    void playRecording();
+    void stopPlayback();
+    bool isPlayingRecording() const { return playing.load(); }
+    bool exportRecording(const juce::File& f, juce::String& error);
+    double currentSampleRate() const { return sampleRateHz.load(); }
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState;
     std::function<void()> onPatchChanged;
@@ -60,5 +77,15 @@ private:
     std::atomic<bool> pedal{false}, midiFlag{false};
     juce::String sampleStatusText = "Sin instrumento .bspiano cargado";
     std::shared_ptr<const blacksky::SampleInstrument> loadedSample;
+    std::atomic<double> sampleRateHz{44100.0};
+    std::atomic<bool> metroOn{false}, metroAccent{true};
+    std::atomic<double> metroBpm{72.0};
+    std::atomic<int> metroBeats{4}, beatIndex{-1};
+    double metroPhase = 0.0; int metroBeat = 0; double clickAge = 1.0; bool clickAccent = false;
+    std::atomic<bool> recording{false}, playing{false};
+    std::atomic<int> recordedSamples{0};
+    std::vector<float> recL, recR;
+    size_t playPos = 0;
+    std::mutex recMutex;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(BlackSkyProcessor)
 };

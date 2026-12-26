@@ -30,9 +30,9 @@ inline const char* instrumentName(Instrument i) {
         case Instrument::GrandPiano: return "Piano de cola";
         case Instrument::BrightPiano: return "Piano brillante";
         case Instrument::Rhodes: return "Rhodes / EP";
-        case Instrument::WarmPad: return "Pad calido";
+        case Instrument::WarmPad: return "Pad cálido";
         case Instrument::SoftStrings: return "Cuerdas suaves";
-        case Instrument::SoftOrgan: return "Organo suave";
+        case Instrument::SoftOrgan: return "Órgano suave";
         case Instrument::SubBass: return "Bajo (split)";
         case Instrument::Sampled: return "Sample (.bspiano)";
     }
@@ -71,7 +71,7 @@ inline std::vector<Patch> factoryPatches() {
       x.reverb = .35f; x.chorus = .4f; x.delay = .18f; p.push_back(x); }
     { Patch x; x.name = "Piano brillante + Organo"; x.layers = {L(Instrument::BrightPiano), L(Instrument::SoftOrgan, -14)};
       x.reverb = .3f; p.push_back(x); }
-    { Patch x; x.name = "Adoracion suave"; x.layers = {L(Instrument::GrandPiano, -2), L(Instrument::WarmPad, -8), L(Instrument::SoftStrings, -15)};
+    { Patch x; x.name = "Adoración suave"; x.layers = {L(Instrument::GrandPiano, -2), L(Instrument::WarmPad, -8), L(Instrument::SoftStrings, -15)};
       x.reverb = .5f; x.chorus = .3f; x.delay = .12f; p.push_back(x); }
     return p;
 }

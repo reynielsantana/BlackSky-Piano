@@ -16,9 +16,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout BlackSkyProcessor::createLay
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
         juce::ParameterID{"brightness", 1}, "Brillo", juce::NormalisableRange<float>(-1.0f, 1.0f, 0.01f), 0.0f));
     params.push_back(std::make_unique<juce::AudioParameterInt>(
-        juce::ParameterID{"transpose", 1}, "Transposicion global", -12, 12, 0));
+        juce::ParameterID{"transpose", 1}, u8"Transposición global", -12, 12, 0));
     params.push_back(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"finetune", 1}, "Afinacion fina (cent)", juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f));
+        juce::ParameterID{"finetune", 1}, u8"Afinación fina (cent)", juce::NormalisableRange<float>(-100.0f, 100.0f, 1.0f), 0.0f));
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID{"velcurve", 1}, "Curva de velocidad", juce::NormalisableRange<float>(0.4f, 2.2f, 0.01f), 1.0f));
     return {params.begin(), params.end()};
 }
 
@@ -36,6 +38,7 @@ bool BlackSkyProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 }
 
 void BlackSkyProcessor::prepareToPlay(double sampleRate, int) {
+    sampleRateHz = sampleRate;
     std::lock_guard<std::mutex> lock(engineMutex);
     engine.prepare(sampleRate);
     applyCurrentPatchToEngine();
@@ -130,7 +133,11 @@ void BlackSkyProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         int t = juce::jlimit(0, numSamples, meta.samplePosition);
         renderRange(pos, t); pos = t;
         midiFlag = true;
-        if (msg.isNoteOn()) engine.noteOn(msg.getNoteNumber(), msg.getFloatVelocity());
+        if (msg.isNoteOn()) {
+            float curve = apvts.getRawParameterValue("velcurve")->load();
+            float v = std::pow(juce::jlimit(0.01f, 1.0f, msg.getFloatVelocity()), curve);
+            engine.noteOn(msg.getNoteNumber(), v);
+        }
         else if (msg.isNoteOff()) engine.noteOff(msg.getNoteNumber());
         else if (msg.isSustainPedalOn()) { engine.setPedal(true); pedal = true; }
         else if (msg.isSustainPedalOff()) { engine.setPedal(false); pedal = false; }
@@ -149,6 +156,50 @@ void BlackSkyProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         else if (msg.isAllNotesOff() || msg.isAllSoundOff()) engine.allNotesOff();
     }
     renderRange(pos, numSamples);
+    // --- metrónomo: clic sintetizado mezclado a la salida ---
+    if (metroOn.load()) {
+        double sr = sampleRateHz.load();
+        double samplesPerBeat = sr * 60.0 / juce::jlimit(30.0, 240.0, metroBpm.load());
+        for (int i = 0; i < numSamples; ++i) {
+            if (metroPhase <= 0.0) {
+                clickAge = 0.0;
+                clickAccent = metroAccent.load() && (metroBeat % juce::jmax(1, metroBeats.load()) == 0);
+                beatIndex = metroBeat % juce::jmax(1, metroBeats.load());
+                ++metroBeat;
+                metroPhase = samplesPerBeat;
+            }
+            metroPhase -= 1.0;
+            if (clickAge < 0.07) {
+                double f = clickAccent ? 1568.0 : 1046.0;
+                float click = (float)(std::sin(2.0 * M_PI * f * clickAge) * std::exp(-clickAge / 0.018)) * (clickAccent ? 0.5f : 0.34f);
+                if (buffer.getNumChannels() > 0) buffer.addSample(0, i, click);
+                if (buffer.getNumChannels() > 1) buffer.addSample(1, i, click);
+                clickAge += 1.0 / sr;
+            }
+        }
+    } else beatIndex = -1;
+    // --- reproducción de la grabación ---
+    if (playing.load()) {
+        std::lock_guard<std::mutex> rlock(recMutex);
+        for (int i = 0; i < numSamples; ++i) {
+            if (playPos >= recL.size()) { playing = false; break; }
+            if (buffer.getNumChannels() > 0) buffer.addSample(0, i, recL[playPos]);
+            if (buffer.getNumChannels() > 1) buffer.addSample(1, i, recR[playPos]);
+            ++playPos;
+        }
+    }
+    // --- grabadora: captura la salida final ---
+    if (recording.load()) {
+        std::lock_guard<std::mutex> rlock(recMutex);
+        size_t maxSamples = (size_t)(sampleRateHz.load() * 60.0 * 30.0); // 30 min
+        for (int i = 0; i < numSamples && recL.size() < maxSamples; ++i) {
+            recL.push_back(buffer.getNumChannels() > 0 ? buffer.getSample(0, i) : 0.0f);
+            recR.push_back(buffer.getNumChannels() > 1 ? buffer.getSample(1, i)
+                                                        : (buffer.getNumChannels() > 0 ? buffer.getSample(0, i) : 0.0f));
+        }
+        recordedSamples = (int)recL.size();
+        if (recL.size() >= maxSamples) recording = false;
+    }
     peak = engine.peakLevel();
 }
 
@@ -233,6 +284,52 @@ void BlackSkyProcessor::setStateInformation(const void* data, int sizeInBytes) {
     juce::String json = state.getProperty("setlistJson", "").toString();
     apvts.replaceState(state);
     if (json.isNotEmpty()) { juce::String err; setlistFromJson(json, err); }
+}
+
+void BlackSkyProcessor::setMetronome(bool on, double bpm, int beats, bool accent) {
+    metroBpm = juce::jlimit(30.0, 240.0, bpm);
+    metroBeats = juce::jlimit(1, 12, beats);
+    metroAccent = accent;
+    if (on && !metroOn.load()) { metroPhase = 0.0; metroBeat = 0; }
+    metroOn = on;
+}
+void BlackSkyProcessor::startRecording() {
+    std::lock_guard<std::mutex> lock(recMutex);
+    recL.clear(); recR.clear();
+    recL.reserve((size_t)(sampleRateHz.load() * 60.0 * 5.0));
+    recR.reserve((size_t)(sampleRateHz.load() * 60.0 * 5.0));
+    recordedSamples = 0; playing = false;
+    recording = true;
+}
+void BlackSkyProcessor::stopRecording() { recording = false; }
+double BlackSkyProcessor::recordedSeconds() const {
+    return sampleRateHz.load() > 0 ? recordedSamples.load() / sampleRateHz.load() : 0.0;
+}
+void BlackSkyProcessor::playRecording() {
+    std::lock_guard<std::mutex> lock(recMutex);
+    if (recL.empty()) return;
+    playPos = 0; recording = false; playing = true;
+}
+void BlackSkyProcessor::stopPlayback() { playing = false; }
+bool BlackSkyProcessor::exportRecording(const juce::File& f, juce::String& error) {
+    std::vector<float> l, r;
+    { std::lock_guard<std::mutex> lock(recMutex); l = recL; r = recR; }
+    if (l.empty()) { error = u8"No hay nada grabado todavía."; return false; }
+    f.deleteFile();
+    std::unique_ptr<juce::FileOutputStream> stream(f.createOutputStream());
+    if (!stream) { error = "No se pudo crear el archivo WAV."; return false; }
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> writer(
+        wav.createWriterFor(stream.release(), sampleRateHz.load(), 2, 24, {}, 0));
+    if (!writer) { error = "No se pudo escribir el WAV."; return false; }
+    juce::AudioBuffer<float> buf(2, (int)l.size());
+    buf.copyFrom(0, 0, l.data(), (int)l.size());
+    buf.copyFrom(1, 0, r.data(), (int)r.size());
+    if (!writer->writeFromAudioSampleBuffer(buf, 0, buf.getNumSamples())) {
+        error = "Error escribiendo el WAV."; return false;
+    }
+    writer.reset();
+    return true;
 }
 
 juce::AudioProcessorEditor* BlackSkyProcessor::createEditor() { return new BlackSkyEditor(*this); }
