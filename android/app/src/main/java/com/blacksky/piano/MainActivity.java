@@ -1,6 +1,7 @@
 package com.blacksky.piano;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
@@ -85,6 +86,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("blacksky", MODE_PRIVATE);
+        try { KioskPolicy.applyPolicies(this); } catch (Throwable t) { logError("kiosco", t); }
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (!Native.loaded()) { showFatalError("No se pudo cargar el motor de sonido.", Native.loadError); return; }
@@ -109,6 +111,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         immersive();
+        try { ensureKioskLock(); } catch (Throwable t) { logError("kiosco", t); }
         if (!Native.loaded()) return;
         try {
             boolean ok = Native.nativeStartAudio();
@@ -570,23 +573,56 @@ public class MainActivity extends Activity {
         tr.addView(btn("+", v -> { Native.nativeSetTranspose(Native.nativeTranspose() + 1); showMode("Ajustes"); }), lp(dp(90), dp(56), 0));
         root.addView(tr, lp(-1, -2, 0));
         root.addView(tv("Modo kiosco / sistema operativo", 24, CYAN, true), lp(-1, -2, 0));
-        root.addView(tv("1) Pon BlackSky como pantalla de inicio: botón siguiente y elige BlackSky Piano.\n"
-                + "2) Al encender la tablet subirá directo en BlackSky (arranque automático).\n"
-                + "3) Para salir: «Salir del kiosco» con PIN (por defecto 1234, cámbialo abajo) "
-                + "o mantén presionado el logo BlackSky arriba.\n"
-                + "Revertir: elige otra pantalla de inicio en Ajustes de Android o desinstala BlackSky; "
-                + "Android vuelve a la normalidad, sin root y sin ROM.", 18, MUTED, false), lp(-1, -2, 0));
-        root.addView(btn("Poner BlackSky como pantalla de inicio", v -> chooseHome()), lp(-1, dp(64), 0));
+        boolean deviceOwner = KioskPolicy.isDeviceOwner(this);
+        if (deviceOwner) {
+            root.addView(tv("Kiosco fuerte ACTIVO: BlackSky es dueño del dispositivo. "
+                    + "Sube solo al encender, bloqueado en pantalla completa, sin barra de estado "
+                    + "ni notificaciones, sin pantalla de bloqueo y sin poder desinstalarse. "
+                    + "La pantalla se mantiene encendida mientras carga.", 18, CYAN, false), lp(-1, -2, 0));
+            root.addView(tv("Salir temporalmente: «Salir del kiosco» con PIN (por defecto 1234, cámbialo abajo) "
+                    + "o mantén presionado el logo BlackSky arriba. Al reiniciar la tablet el kiosco se rearma solo.\n"
+                    + "Revertir del todo: «Quitar dueño del dispositivo y revertir» con PIN; Android queda normal "
+                    + "y ya puedes desinstalar BlackSky.\n"
+                    + "Actualizar BlackSky: sal con PIN, instala el APK nuevo encima y vuelve a bloquear.", 18, MUTED, false), lp(-1, -2, 0));
+        } else {
+            root.addView(tv("Estado: kiosco normal (pantalla de inicio + fijar pantalla). "
+                    + "BlackSky todavía NO es dueño del dispositivo.", 18, AMBER, false), lp(-1, -2, 0));
+            root.addView(tv("1) Pon BlackSky como pantalla de inicio: botón siguiente y elige BlackSky Piano.\n"
+                    + "2) Al encender la tablet subirá directo en BlackSky (arranque automático).\n"
+                    + "3) Para salir: «Salir del kiosco» con PIN (por defecto 1234, cámbialo abajo) "
+                    + "o mantén presionado el logo BlackSky arriba.\n"
+                    + "Revertir: elige otra pantalla de inicio en Ajustes de Android o desinstala BlackSky; "
+                    + "Android vuelve a la normalidad, sin root y sin ROM.", 18, MUTED, false), lp(-1, -2, 0));
+            root.addView(tv("Kiosco fuerte (dueño del dispositivo): bloquea de verdad la salida, la barra de "
+                    + "estado, las notificaciones y la desinstalación. Se activa una sola vez desde una computadora:\n"
+                    + "• La tablet debe estar sin cuentas (recién restablecida o sin cuenta Google añadida); "
+                    + "si tiene cuentas, Android rechaza el comando.\n"
+                    + "• Activa Depuración USB en Opciones de desarrollador, conecta por USB e instala BlackSky.\n"
+                    + "• Ábrelo una vez, cambia el PIN de salida y ejecuta en la computadora el comando de abajo.\n"
+                    + "• Al reiniciar, BlackSky sube bloqueado como sistema operativo. Se revierte con PIN "
+                    + "desde aquí mismo, sin computadora.", 18, MUTED, false), lp(-1, -2, 0));
+            TextView adb = tv("adb shell dpm set-device-owner com.blacksky.piano/.BlackSkyDeviceAdminReceiver",
+                    16, CYAN, true);
+            adb.setTextIsSelectable(true);
+            root.addView(adb, lp(-1, -2, 0));
+        }
+        root.addView(btn("Poner BlackSky como pantalla de inicio", v -> guarded(() -> chooseHome())), lp(-1, dp(64), 0));
         boolean auto = prefs.getBoolean("arranqueAutomatico", true);
         root.addView(btn("Arranque automático al encender: " + (auto ? "SÍ" : "NO"), v -> {
             prefs.edit().putBoolean("arranqueAutomatico", !auto).apply(); showMode("Ajustes");
         }), lp(-1, dp(56), 0));
-        root.addView(btn(kioskLocked ? "Kiosco bloqueado ✓" : "Bloquear en kiosco (fijar pantalla)", v -> lockKiosk()), lp(-1, dp(64), 0));
+        root.addView(btn(kioskLocked ? "Kiosco bloqueado ✓" : "Bloquear en kiosco", v -> lockKiosk()), lp(-1, dp(64), 0));
         root.addView(btn("Salir del kiosco (PIN)", v -> askExitKiosk()), lp(-1, dp(64), 0));
         root.addView(btn("Cambiar PIN de salida", v -> changePin()), lp(-1, dp(56), 0));
+        if (deviceOwner)
+            root.addView(btn("Quitar dueño del dispositivo y revertir (PIN)", v -> askRevertDeviceOwner()), lp(-1, dp(64), 0));
         root.addView(btn("Abrir ajustes de Android", v ->
-                startActivity(new Intent(Settings.ACTION_SETTINGS))), lp(-1, dp(56), 0));
-        root.addView(tv("BlackSky Piano 0.3.0 Android · Motor modelado + samples .bspiano · MIDI USB por adaptador OTG", 15, MUTED, false), lp(-1, -2, 0));
+                guarded(() -> startActivity(new Intent(Settings.ACTION_SETTINGS)))), lp(-1, dp(56), 0));
+        root.addView(tv("Si olvidas el PIN: conecta la tablet a una computadora con depuración USB y ejecuta "
+                + "«adb shell dpm remove-active-admin com.blacksky.piano/.BlackSkyDeviceAdminReceiver». "
+                + "Último recurso: restablecer de fábrica desde recuperación (borra la tablet). "
+                + "BlackSky no bloquea ninguna de las dos vías.", 15, MUTED, false), lp(-1, -2, 0));
+        root.addView(tv("BlackSky Piano 0.3.2 Android · Motor modelado + samples .bspiano · MIDI USB por adaptador OTG", 15, MUTED, false), lp(-1, -2, 0));
         scroll.addView(root);
         return scroll;
     }
@@ -600,31 +636,90 @@ public class MainActivity extends Activity {
             startActivity(Intent.createChooser(i, "Elige BlackSky Piano como inicio"));
         }
     }
+    boolean inLockTask() {
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
+            return am != null && am.getLockTaskModeState() != ActivityManager.LOCK_TASK_MODE_NONE;
+        } catch (Throwable t) { return kioskLocked; }
+    }
+    /** Como dueño del dispositivo, el kiosco se bloquea solo salvo salida con PIN. */
+    void ensureKioskLock() {
+        if (!KioskPolicy.isDeviceOwner(this)) { kioskLocked = inLockTask(); return; }
+        if (prefs.getBoolean("kioscoPausado", false)) { kioskLocked = inLockTask(); return; }
+        KioskPolicy.applyPolicies(this);
+        if (!inLockTask()) startLockTask();
+        kioskLocked = true;
+    }
     void lockKiosk() {
         try {
-            DevicePolicyManager dpm = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
-            if (dpm != null && dpm.isLockTaskPermitted(getPackageName())) {
-                startLockTask(); kioskLocked = true;
-            } else {
-                startLockTask(); kioskLocked = true; // fijar pantalla: Android pide confirmacion
-            }
+            prefs.edit().putBoolean("kioscoPausado", false).apply();
+            KioskPolicy.applyPolicies(this);
+            if (!inLockTask()) startLockTask(); // sin dueño: fijar pantalla, Android pide confirmacion
+            kioskLocked = true;
             toast("Kiosco activado. Sal con PIN en Ajustes.");
+            if ("Ajustes".equals(mode)) showMode("Ajustes");
         } catch (Exception e) { toast("Android no permitió fijar la pantalla: " + e.getMessage()); }
     }
-    void askExitKiosk() {
+    /** Salida temporal con PIN: desbloquea y deja Android usable, sin quitar el dueño. */
+    void exitKioskTemporarily() {
+        try { stopLockTask(); } catch (Exception ignored) {}
+        kioskLocked = false;
+        prefs.edit().putBoolean("kioscoPausado", true).apply();
+        KioskPolicy.relaxForExit(this);
+    }
+    void askPin(String title, Runnable onOk) {
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         input.setHint("PIN");
-        new AlertDialog.Builder(this).setTitle("Salir del kiosco").setView(input)
-                .setPositiveButton("Salir", (d, w) -> {
+        new AlertDialog.Builder(this).setTitle(title).setView(input)
+                .setPositiveButton("Aceptar", (d, w) -> {
                     String pin = prefs.getString("pinSalida", "1234");
-                    if (pin.equals(input.getText().toString())) {
-                        try { stopLockTask(); } catch (Exception ignored) {}
-                        kioskLocked = false;
-                        toast("Kiosco desbloqueado. Para volver a Android elige otra pantalla de inicio o pulsa Inicio.");
-                        chooseHome();
-                    } else toast("PIN incorrecto");
+                    if (pin.equals(input.getText().toString())) onOk.run();
+                    else toast("PIN incorrecto");
                 }).setNegativeButton("Cancelar", null).show();
+    }
+    /** Acciones que salen de BlackSky: con kiosco activo exigen PIN. */
+    void guarded(Runnable action) {
+        if (kioskLocked || inLockTask() || KioskPolicy.isDeviceOwner(this)) {
+            askPin("PIN de salida", () -> { exitKioskTemporarily(); action.run(); });
+        } else action.run();
+    }
+    void askExitKiosk() {
+        askPin("Salir del kiosco", () -> {
+            exitKioskTemporarily();
+            if (KioskPolicy.isDeviceOwner(this)) {
+                toast("Saliste temporalmente. BlackSky sigue como inicio y dueño del dispositivo; "
+                        + "al reiniciar el kiosco se rearma. Para revertir del todo usa «Quitar dueño» en Ajustes.");
+                showMode("Ajustes");
+            } else {
+                toast("Kiosco desbloqueado. Para volver a Android elige otra pantalla de inicio o pulsa Inicio.");
+                chooseHome();
+            }
+        });
+    }
+    void askRevertDeviceOwner() {
+        new AlertDialog.Builder(this).setTitle("Quitar dueño del dispositivo")
+                .setMessage("Se quitan todas las políticas del kiosco fuerte y Android vuelve a la "
+                        + "normalidad. Después podrás cambiar la pantalla de inicio y desinstalar BlackSky.")
+                .setPositiveButton("Continuar", (d, w) -> askPin("PIN de salida", this::revertDeviceOwner))
+                .setNegativeButton("Cancelar", null).show();
+    }
+    void revertDeviceOwner() {
+        try { stopLockTask(); } catch (Exception ignored) {}
+        kioskLocked = false;
+        prefs.edit().putBoolean("kioscoPausado", true).apply();
+        KioskPolicy.clearPolicies(this);
+        try {
+            DevicePolicyManager dpm = KioskPolicy.dpm(this);
+            if (dpm != null && dpm.isDeviceOwnerApp(getPackageName()))
+                dpm.clearDeviceOwnerApp(getPackageName());
+            toast("Dueño del dispositivo quitado. Android normal: ya puedes cambiar el inicio o desinstalar BlackSky.");
+        } catch (Throwable t) {
+            logError("revertir", t);
+            toast("No se pudo quitar el dueño: " + t.getMessage());
+        }
+        showMode("Ajustes");
+        chooseHome();
     }
     void changePin() {
         EditText input = new EditText(this);

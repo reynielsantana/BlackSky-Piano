@@ -2,7 +2,7 @@
 # Compila el APK sin Gradle (util en maquinas sin Android Studio).
 # Requiere: JDK 17, Android SDK platform 34 + build-tools 34 + NDK r26.
 # Variables: JAVA_HOME, ANDROID_HOME (sdk con platforms/android-34,
-# build-tools/34.0.0 y ndk/). Salida: build/BlackSky-Piano-0.3.1-android.apk
+# build-tools/34.0.0 y ndk/). Salida: build/BlackSky-Piano-0.3.2-android.apk
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${JAVA_HOME:?Define JAVA_HOME}"
@@ -31,7 +31,7 @@ done
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
 sed 's|<manifest |<manifest package="com.blacksky.piano" |' app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" --manifest "$OUT/AndroidManifest.xml" \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 301 --version-name 0.3.1 \
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 302 --version-name 0.3.2 \
   "$OUT/res.zip"
 
 # Java -> dex
@@ -52,6 +52,6 @@ if [ ! -f "$KS" ]; then
     -dname "CN=BlackSky Piano, O=BlackSky, C=DO" >/dev/null 2>&1
 fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
-  --out "$OUT/BlackSky-Piano-0.3.1-android.apk" "$OUT/aligned.apk"
-"$BT/apksigner" verify --verbose "$OUT/BlackSky-Piano-0.3.1-android.apk" | head -3
-ls -lh "$OUT/BlackSky-Piano-0.3.1-android.apk"
+  --out "$OUT/BlackSky-Piano-0.3.2-android.apk" "$OUT/aligned.apk"
+"$BT/apksigner" verify --verbose "$OUT/BlackSky-Piano-0.3.2-android.apk" | head -3
+ls -lh "$OUT/BlackSky-Piano-0.3.2-android.apk"
