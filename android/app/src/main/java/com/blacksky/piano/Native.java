@@ -1,7 +1,14 @@
 package com.blacksky.piano;
 
 public final class Native {
-    static { System.loadLibrary("blacksky"); }
+    public static final String loadError;
+    static {
+        String err = null;
+        try { System.loadLibrary("blacksky"); }
+        catch (Throwable t) { err = t.toString(); android.util.Log.e("BlackSky", "No cargo libblacksky", t); }
+        loadError = err;
+    }
+    public static boolean loaded() { return loadError == null; }
     private Native() {}
     public static native void nativeInit();
     public static native boolean nativeStartAudio();

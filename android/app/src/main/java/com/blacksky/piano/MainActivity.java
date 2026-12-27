@@ -87,23 +87,34 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("blacksky", MODE_PRIVATE);
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        Native.nativeInit();
-        String savedSetlist = prefs.getString("setlistJson", null);
-        if (savedSetlist != null) Native.nativeLoadSetlistJson(savedSetlist);
-        String samplePath = prefs.getString("samplePath", null);
-        if (samplePath != null && new File(samplePath).exists()) Native.nativeLoadBspiano(samplePath);
-        buildUi();
-        showMode("Interpretar");
-        startMidi();
+        if (!Native.loaded()) { showFatalError("No se pudo cargar el motor de sonido.", Native.loadError); return; }
+        try { Native.nativeInit(); }
+        catch (Throwable t) { showFatalError("El motor de sonido no pudo iniciar.", t.toString()); return; }
+        try {
+            String savedSetlist = prefs.getString("setlistJson", null);
+            if (savedSetlist != null) Native.nativeLoadSetlistJson(savedSetlist);
+        } catch (Throwable t) { logError("setlist", t); }
+        try {
+            String samplePath = prefs.getString("samplePath", null);
+            if (samplePath != null && new File(samplePath).exists()) Native.nativeLoadBspiano(samplePath);
+        } catch (Throwable t) { logError("bspiano", t); }
+        try {
+            buildUi();
+            showMode("Interpretar");
+        } catch (Throwable t) { showFatalError("La pantalla principal no pudo abrir.", t.toString()); return; }
+        try { startMidi(); } catch (Throwable t) { midiStatus = "MIDI: no disponible"; logError("midi", t); }
         handler.post(ticker);
     }
 
     @Override protected void onResume() {
         super.onResume();
         immersive();
-        boolean ok = Native.nativeStartAudio();
-        if (!ok) toast("No se pudo iniciar el audio AAudio");
-        refreshHeader();
+        if (!Native.loaded()) return;
+        try {
+            boolean ok = Native.nativeStartAudio();
+            if (!ok) toast("Audio no disponible: revisa Ajustes y toca Reintentar audio");
+        } catch (Throwable t) { logError("audio", t); toast("Audio no disponible en esta tablet"); }
+        try { refreshHeader(); } catch (Throwable t) { logError("header", t); }
     }
     @Override protected void onPause() {
         saveState();
@@ -111,8 +122,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onDestroy() {
         saveState();
-        Native.nativeAllNotesOff();
-        Native.nativeStopAudio();
+        if (Native.loaded()) try { Native.nativeAllNotesOff(); Native.nativeStopAudio(); } catch (Throwable ignored) {}
         for (MidiDevice d : openMidi) { try { d.close(); } catch (Exception ignored) {} }
         super.onDestroy();
     }
@@ -128,7 +138,23 @@ public class MainActivity extends Activity {
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
     void saveState() {
-        try { prefs.edit().putString("setlistJson", Native.nativeSetlistJson()).apply(); } catch (Exception ignored) {}
+        if (prefs == null || !Native.loaded()) return;
+        try { prefs.edit().putString("setlistJson", Native.nativeSetlistJson()).apply(); } catch (Throwable ignored) {}
+    }
+    void logError(String where, Throwable t) {
+        android.util.Log.e("BlackSky", where, t);
+        try { prefs.edit().putString("ultimoError", where + ": " + t).apply(); } catch (Throwable ignored) {}
+    }
+    void showFatalError(String title, String detail) {
+        logError("arranque", new RuntimeException(title + " " + detail));
+        LinearLayout root = col(); root.setBackgroundColor(BG); root.setPadding(dp(40), dp(40), dp(40), dp(40));
+        root.addView(tv("BlackSky Piano", 34, CYAN, true), lp(-1, -2, 0));
+        root.addView(tv(title, 26, TEXT, true), lp(-1, -2, 0));
+        root.addView(tv("La aplicación no se cerró: este es el motivo. Si se repite, mándale este texto a Elvis/Ayudin.", 18, MUTED, false), lp(-1, -2, 0));
+        TextView d = tv(detail == null ? "" : detail, 15, AMBER, false); d.setTextIsSelectable(true);
+        root.addView(d, lp(-1, 0, 1));
+        root.addView(btn("Reintentar", v -> recreate()), lp(-1, dp(64), 0));
+        setContentView(root);
     }
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
